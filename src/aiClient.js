@@ -21,13 +21,14 @@ const url   = require('url');
  *
  * @param {object} opts
  * @param {string} opts.command       - The command that crashed
+ * @param {string} opts.previousCommand - The command run just before this one
  * @param {string} opts.stdoutContext - Last ~500 chars of stdout (context)
  * @param {string} opts.stderrContent - The stderr/error to analyze
  * @param {string} opts.apiKey        - Google AI Studio API key (AIza...)
  * @param {string} opts.model         - e.g. "gemini-2.0-flash"
  * @returns {Promise<Array>}          - [{shortSummary, fullFilePath, lineNumber}]
  */
-async function callAI({ command, stdoutContext, stderrContent, apiKey, model }) {
+async function callAI({ command, previousCommand, stdoutContext, stderrContent, apiKey, model }) {
 
   if (!apiKey || !apiKey.trim()) {
     throw new Error('No API key set. Open ⚙ Settings and paste your Google AI Studio key.');
@@ -41,7 +42,7 @@ async function callAI({ command, stdoutContext, stderrContent, apiKey, model }) 
   // ── Build the prompt ────────────────────────────────────────────────────────
   // We use a single "user" turn with a very explicit instruction.
   // Gemini is excellent at following JSON-only instructions.
-  const prompt = buildPrompt(command, stdoutContext, stderrContent);
+  const prompt = buildPrompt(command, previousCommand, stdoutContext, stderrContent);
 
   // ── Gemini request body ─────────────────────────────────────────────────────
   // Gemini uses "contents" with "parts" instead of OpenAI's "messages"
@@ -115,7 +116,7 @@ async function callAI({ command, stdoutContext, stderrContent, apiKey, model }) 
     return errors
       .filter(e => e && typeof e === 'object')
       .map(e => ({
-        shortSummary: String(e.shortSummary || 'Unknown error').slice(0, 120),
+        shortSummary: String(e.shortSummary || 'Unknown error'),
         fullFilePath: String(e.fullFilePath || '').trim(),
         lineNumber:   Math.max(0, parseInt(e.lineNumber) || 0)
       }));
@@ -129,7 +130,7 @@ async function callAI({ command, stdoutContext, stderrContent, apiKey, model }) 
 }
 
 // ── Prompt builder ────────────────────────────────────────────────────────────
-function buildPrompt(command, stdoutContext, stderrContent) {
+function buildPrompt(command, previousCommand, stdoutContext, stderrContent) {
   // We trim stderr to 2500 chars max — that's roughly 625 tokens.
   // A full Django or Node.js traceback is never longer than this.
   // This keeps us well within Gemini's limits and saves latency.
@@ -145,14 +146,15 @@ Each element must have:
 - "lineNumber": integer line number (0 if not found)
 
 Rules:
-- Keep the summary extremely concise to save tokens but highly actionable.
+- Keep the summary extremely concise but DO NOT leave out the actual fix.
 - Return ONLY the JSON array, nothing else.
-- If multiple distinct errors exist, include each as a separate item.
-- Do not include framework internal files (site-packages, node_modules) unless they ARE the error.
+- CRITICAL: If the stack trace contains multiple distinct errors, you MUST return a separate JSON object for EACH error. Do NOT merge them into one summary.
+- Do not include framework internal files (site-packages, node_modules) unless they ARE the root cause.
 - Prefer the user's own source files over library internals.
 
 Command that was run:
 ${command}
+${previousCommand ? `Previous command run:\n${previousCommand}\n` : ''}
 ${stdoutContext ? `\nLast stdout:\n${stdoutContext}\n` : ''}
 Error output:
 ${trimmedStderr}`;

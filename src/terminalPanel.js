@@ -83,6 +83,8 @@ resolveWebviewView(webviewView) {
   // ─── Run a shell command ───────────────────────────────────────────────────
   _runCommand(command) {
     if (!command || !command.trim()) return;
+    this._previousCommand = this._currentCommand || null;
+    this._currentCommand = command;
     this._killCurrentProcess();
 
     let stderrBuffer = '';
@@ -198,6 +200,7 @@ resolveWebviewView(webviewView) {
       this._stderrTimeout = setTimeout(() => {
         const lines = stderrBuffer.split('\n').filter(l => l.trim().length > 0);
         if (lines.length > 4) {
+          this._killCurrentProcess(); // Auto-kill so the user's terminal unfreezes and autoreload stops spamming the API
           this._analyzeErrors(command, stdoutTail, stderrBuffer);
           stderrBuffer = ''; // Clear to prevent double triggering on same error block
         }
@@ -344,6 +347,7 @@ resolveWebviewView(webviewView) {
     try {
       const errors = await callAI({
         command,
+        previousCommand: this._previousCommand,
         stdoutContext,
         stderrContent,
         apiKey: settings.apiKey,
@@ -512,7 +516,6 @@ resolveWebviewView(webviewView) {
   #prompt-prefix {
     white-space: pre;
     flex-shrink: 0;
-    user-select: none;
     color: var(--vscode-terminal-ansiGreen, #89d185);
     font-weight: bold;
   }
@@ -784,7 +787,15 @@ function write(text, cls) {
     if (i === parts.length - 1 && part === '') return; // trailing newline
     const span = document.createElement('span');
     span.className = 'line ' + cls;
-    span.textContent = part;
+    
+    // Parse links (http:// or https://)
+    const urlRegex = /(https?:\\/\\/[^\\s]+)/g;
+    if (urlRegex.test(part)) {
+      span.innerHTML = esc(part).replace(urlRegex, '<a href="$1" style="color:var(--vscode-textLink-foreground,#3794ff);text-decoration:none;">$1</a>');
+    } else {
+      span.textContent = part;
+    }
+    
     output.insertBefore(span, promptLine);
   });
   scrollToBottom();
@@ -795,8 +806,10 @@ function setBusy(on) {
   busy = on;
   if (on) {
     cursorEl.classList.add('busy');
+    promptLine.style.display = 'none'; // hide live prompt while running
   } else {
     cursorEl.classList.remove('busy');
+    promptLine.style.display = 'flex'; // show live prompt again
     capture.focus();
   }
 }
