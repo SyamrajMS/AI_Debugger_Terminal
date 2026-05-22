@@ -1,0 +1,74 @@
+{
+  "name": "ai-error-checklist",
+  "displayName": "AI Error Checklist",
+  "description": "Intercepts terminal errors and displays them as a clean, clickable AI-summarized checklist.",
+  "version": "0.0.5",
+  "publisher": "SyamrajMS",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SyamrajMS/AI_Debugger_Terminal.git"
+  },
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "keywords": [
+    "AI",
+    "terminal",
+    "error",
+    "checklist",
+    "debugger"
+  ],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Debuggers"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "aiErrorChecklist.focus",
+        "title": "AI Error Checklist: Open AI Terminal"
+      }
+    ],
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "aiErrorChecklistPanel",
+          "title": "AI Terminal",
+          "icon": "media/icon.png"
+        }
+      ]
+    },
+    "views": {
+      "aiErrorChecklistPanel": [
+        {
+          "type": "webview",
+          "id": "aiErrorChecklist.checklistView",
+          "name": "AI Terminal"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "aiErrorChecklist.focus",
+        "key": "ctrl+`",
+        "mac": "cmd+`",
+        "when": "!terminalFocus"
+      }
+    ]
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^2.22.0",
+    "eslint": "^8.56.0"
+  }
+}

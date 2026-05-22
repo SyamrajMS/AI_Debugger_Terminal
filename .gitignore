@@ -1,0 +1,7 @@
+node_modules/
+.vscode/
+*.vsix
+temp_vsix/
+temp.zip
+.DS_Store
+.vscodeignore
