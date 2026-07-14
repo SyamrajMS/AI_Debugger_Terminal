@@ -12,6 +12,26 @@ constructor(context) {
   this._cwd = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath || require('os').homedir();
   this._venvDir = null;
   this._venvScripts = null;
+
+  // Auto-detect Python virtual environments in workspace root
+  try {
+    const fs = require('fs');
+    if (this._cwd) {
+      const venvPaths = ['.venv', 'venv', 'env'];
+      for (const v of venvPaths) {
+        const p = path.join(this._cwd, v);
+        if (fs.existsSync(p) && fs.statSync(p).isDirectory()) {
+          const isWin = require('os').platform() === 'win32';
+          const scriptsDir = path.join(p, isWin ? 'Scripts' : 'bin');
+          if (fs.existsSync(scriptsDir)) {
+            this._venvDir = p;
+            this._venvScripts = scriptsDir;
+            break;
+          }
+        }
+      }
+    }
+  } catch (e) {}
   this._promptInfo = this._buildPromptInfo();
 }
 
@@ -32,7 +52,8 @@ _buildPromptInfo() {
     promptStr = `${venvPrefix}${shortPath} $ `;
   }
 
-  return { promptStr };
+  const pathStr = promptStr.substring(venvPrefix.length);
+  return { promptStr, venvPrefix, pathStr };
 }
 
 resolveWebviewView(webviewView) {
@@ -114,12 +135,6 @@ resolveWebviewView(webviewView) {
           this._cwd = resolved;
           this._promptInfo = this._buildPromptInfo();
           this._post({ type: 'setPrompt', ...this._promptInfo });
-
-          // Sync with the actual VS Code integrated terminal
-          const activeTerminal = vscode.window.activeTerminal;
-          if (activeTerminal) {
-            activeTerminal.sendText(`cd "${this._cwd}"`);
-          }
         } else {
           this._post({ type: 'stderr', text: `cd: ${target}: Not a directory\n` });
         }
@@ -141,7 +156,6 @@ resolveWebviewView(webviewView) {
         this._venvScripts = null;
         this._promptInfo = this._buildPromptInfo();
         this._post({ type: 'setPrompt', ...this._promptInfo });
-        this._post({ type: 'stdout', text: `Virtual environment deactivated.\n` });
         this._post({ type: 'commandEnd', exitCode: null });
         return;
       }
@@ -158,7 +172,6 @@ resolveWebviewView(webviewView) {
             
             this._promptInfo = this._buildPromptInfo();
             this._post({ type: 'setPrompt', ...this._promptInfo });
-            this._post({ type: 'stdout', text: `Virtual environment activated: ${venvDir}\n` });
             this._post({ type: 'commandEnd', exitCode: null });
             return;
           }
@@ -168,6 +181,9 @@ resolveWebviewView(webviewView) {
 
     // Set up environment for spawn
     const env = Object.assign({}, process.env);
+    env.FORCE_COLOR = '1';
+    env.PY_COLORS = '1';
+
     if (this._venvDir) {
         env.VIRTUAL_ENV = this._venvDir;
         // Find existing Path/PATH key (Windows is case-insensitive but process.env preserves case)
@@ -490,40 +506,35 @@ resolveWebviewView(webviewView) {
     min-height: 1.45em;
   }
   .stdout { color: var(--vscode-terminal-foreground, #cccccc); }
-  .stderr { color: var(--vscode-terminalCommandDecoration-errorBackground, #f48771); }
+  .stderr { color: var(--vscode-terminal-foreground, #cccccc); }
   .system {
-    color: var(--vscode-terminal-ansiCyan, #4ec9b0);
+    color: var(--vscode-terminal-ansiYellow, #dcdcaa);
     opacity: 0.75;
   }
   /* The echoed "$ command" line after pressing Enter */
   .cmd-echo {
-    color: var(--vscode-terminal-foreground, #cccccc);
+    color: var(--vscode-terminal-ansiWhite, #ffffff);
   }
   .exit-ok  { color: var(--vscode-terminal-ansiGreen,  #89d185); opacity: 0.6; }
   .exit-err { color: var(--vscode-terminal-ansiRed,    #f48771); opacity: 0.6; }
 
   /* ── The live prompt line (always at the bottom of #output) ── */
   #prompt-line {
-    display: flex;
-    align-items: baseline;
+    display: block;
     min-height: 1.45em;
-    flex-wrap: nowrap;
-    /* This line is interactive — don't let it get cut off */
     padding-bottom: 4px;
+    white-space: pre-wrap;
+    word-break: break-all;
   }
 
   /* user@host:path$ — the coloured prefix */
   #prompt-prefix {
-    white-space: pre;
-    flex-shrink: 0;
-    color: var(--vscode-terminal-ansiGreen, #89d185);
     font-weight: bold;
   }
 
   /* The typed text rendered inline */
   #typed-text {
-    white-space: pre;
-    color: var(--vscode-terminal-foreground, #cccccc);
+    color: var(--vscode-terminal-ansiWhite, #ffffff);
   }
 
   /* Blinking block cursor — VS Code terminal style */
@@ -710,7 +721,7 @@ function commitLine() {
   // Freeze the prompt line into a static output line
   const echo = document.createElement('span');
   echo.className = 'line cmd-echo';
-  echo.textContent = document.getElementById('prompt-prefix').textContent + cmd;
+  echo.innerHTML = document.getElementById('prompt-prefix').innerHTML + esc(cmd);
 
   // Replace the live prompt line with the frozen echo, then re-append the prompt
   output.insertBefore(echo, promptLine);
@@ -789,12 +800,12 @@ function write(text, cls) {
     span.className = 'line ' + cls;
     
     // Parse links (http:// or https://)
-    const urlRegex = /(https?:\\/\\/[^\\s]+)/g;
+    const urlRegex = /(https?:\\/\\/[^\\s<]+)/g;
+    let html = ansiToHtml(part);
     if (urlRegex.test(part)) {
-      span.innerHTML = esc(part).replace(urlRegex, '<a href="$1" style="color:var(--vscode-textLink-foreground,#3794ff);text-decoration:none;">$1</a>');
-    } else {
-      span.textContent = part;
+      html = html.replace(urlRegex, '<a href="$1" style="color:var(--vscode-textLink-foreground,#3794ff);text-decoration:none;">$1</a>');
     }
+    span.innerHTML = html;
     
     output.insertBefore(span, promptLine);
   });
@@ -806,10 +817,12 @@ function setBusy(on) {
   busy = on;
   if (on) {
     cursorEl.classList.add('busy');
-    promptLine.style.display = 'none'; // hide live prompt while running
+    document.getElementById('prompt-prefix').style.display = 'none';
+    cursorEl.style.display = 'inline-block';
   } else {
     cursorEl.classList.remove('busy');
-    promptLine.style.display = 'flex'; // show live prompt again
+    document.getElementById('prompt-prefix').style.display = 'inline';
+    cursorEl.style.display = 'inline-block';
     capture.focus();
   }
 }
@@ -920,13 +933,23 @@ capture.addEventListener('keydown', e => {
     return;
   }
 
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (busy) {
+      const echo = document.createElement('span');
+      echo.className = 'line stdout';
+      echo.innerHTML = '&nbsp;';
+      output.insertBefore(echo, promptLine);
+      scrollToBottom();
+      return;
+    }
+    commitLine();
+    return;
+  }
+
   if (busy) return; // ignore typing while process is running
 
   switch (e.key) {
-    case 'Enter':
-      e.preventDefault();
-      commitLine();
-      break;
 
     case 'Backspace':
       e.preventDefault();
@@ -1025,6 +1048,20 @@ capture.addEventListener('keydown', e => {
   }
 });
 
+// ── Handle pasting ────────────────────────────────────────────────────────────
+window.addEventListener('paste', e => {
+  if (busy) return;
+  e.preventDefault();
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (text) {
+    // Strip actual newlines to prevent multi-line executing prematurely, or replace with space
+    const cleanText = text.replace(/\\r?\\n/g, ' ');
+    currentInput = currentInput.slice(0, cursorPos) + cleanText + currentInput.slice(cursorPos);
+    cursorPos += cleanText.length;
+    renderPromptLine();
+  }
+});
+
 // Prevent the hidden input from accumulating text (we handle everything in keydown)
 capture.addEventListener('input', e => { capture.value = ''; });
 
@@ -1033,9 +1070,21 @@ window.addEventListener('message', e => {
   const msg = e.data;
   switch (msg.type) {
 
-    case 'setPrompt':
-      document.getElementById('prompt-prefix').textContent = msg.promptStr;
+    case 'setPrompt': {
+      const prefixEl = document.getElementById('prompt-prefix');
+      prefixEl.innerHTML = '';
+      if (msg.venvPrefix) {
+        const venvSpan = document.createElement('span');
+        venvSpan.style.color = 'var(--vscode-terminal-ansiMagenta, #c678dd)';
+        venvSpan.textContent = msg.venvPrefix;
+        prefixEl.appendChild(venvSpan);
+      }
+      const pathSpan = document.createElement('span');
+      pathSpan.style.color = 'var(--vscode-terminal-ansiYellow, #dcdcaa)';
+      pathSpan.textContent = msg.pathStr;
+      prefixEl.appendChild(pathSpan);
       break;
+    }
 
     case 'commandStart':
       // The echoed line is already written by commitLine(); just show busy state
@@ -1142,6 +1191,60 @@ function esc(s) {
   return String(s)
     .replace(/&/g,'&amp;').replace(/</g,'&lt;')
     .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function ansiToHtml(text) {
+  const colors = {
+    30: 'var(--vscode-terminal-ansiBlack)',
+    31: 'var(--vscode-terminal-ansiRed)',
+    32: 'var(--vscode-terminal-ansiGreen)',
+    33: 'var(--vscode-terminal-ansiYellow)',
+    34: 'var(--vscode-terminal-ansiBlue)',
+    35: 'var(--vscode-terminal-ansiMagenta)',
+    36: 'var(--vscode-terminal-ansiCyan)',
+    37: 'var(--vscode-terminal-ansiWhite)',
+    90: 'var(--vscode-terminal-ansiBrightBlack)',
+    91: 'var(--vscode-terminal-ansiBrightRed)',
+    92: 'var(--vscode-terminal-ansiBrightGreen)',
+    93: 'var(--vscode-terminal-ansiBrightYellow)',
+    94: 'var(--vscode-terminal-ansiBrightBlue)',
+    95: 'var(--vscode-terminal-ansiBrightMagenta)',
+    96: 'var(--vscode-terminal-ansiBrightCyan)',
+    97: 'var(--vscode-terminal-ansiBrightWhite)'
+  };
+  
+  let html = '';
+  let opened = false;
+  const regex = /\\x1b\\[([\\d;]*)m/g;
+  let lastIdx = 0;
+  let match;
+  
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      html += esc(text.slice(lastIdx, match.index));
+    }
+    const codes = match[1] ? match[1].split(';') : ['0'];
+    for (let c of codes) {
+      c = parseInt(c, 10);
+      if (isNaN(c) || c === 0 || c === 39) {
+        if (opened) { html += '</span>'; opened = false; }
+      } else if (colors[c]) {
+        if (opened) { html += '</span>'; }
+        html += '<span style="color:' + colors[c] + '">';
+        opened = true;
+      } else if (c === 1) {
+        if (opened) { html += '</span>'; }
+        html += '<span style="font-weight:bold">';
+        opened = true;
+      }
+    }
+    lastIdx = regex.lastIndex;
+  }
+  if (lastIdx < text.length) {
+    html += esc(text.slice(lastIdx));
+  }
+  if (opened) html += '</span>';
+  return html || esc(text);
 }
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
