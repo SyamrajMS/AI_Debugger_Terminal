@@ -215,10 +215,13 @@ resolveWebviewView(webviewView) {
       if (this._stderrTimeout) clearTimeout(this._stderrTimeout);
       this._stderrTimeout = setTimeout(() => {
         const lines = stderrBuffer.split('\n').filter(l => l.trim().length > 0);
-        if (lines.length > 4) {
-          this._killCurrentProcess(); // Auto-kill so the user's terminal unfreezes and autoreload stops spamming the API
-          this._analyzeErrors(command, stdoutTail, stderrBuffer);
-          stderrBuffer = ''; // Clear to prevent double triggering on same error block
+        if (lines.length > 0) {
+          const lowerBuf = stderrBuffer.toLowerCase();
+          const isError = lowerBuf.includes('traceback') || lowerBuf.includes('error:') || lowerBuf.includes('exception:');
+          if (isError) {
+            this._analyzeErrors(command, stdoutTail, stderrBuffer);
+            stderrBuffer = ''; // Clear to prevent double triggering on same error block
+          }
         }
       }, 800);
     });
@@ -231,8 +234,9 @@ resolveWebviewView(webviewView) {
       if (this._stderrTimeout) clearTimeout(this._stderrTimeout);
 
       if (stderrBuffer.trim().length > 0) {
-        const lines = stderrBuffer.split('\n').filter(l => l.trim().length > 0);
-        if (lines.length > 4) {
+        const lowerBuf = stderrBuffer.toLowerCase();
+        const isError = lowerBuf.includes('traceback') || lowerBuf.includes('error:') || lowerBuf.includes('exception:');
+        if (isError) {
           this._analyzeErrors(command, stdoutTail, stderrBuffer);
         }
       }
@@ -791,6 +795,8 @@ function appendLines(lines, cls) {
 }
 
 // ── Write raw text (may contain \\n) to output ─────────────────────────────────
+let inTraceback = false;
+
 function write(text, cls) {
   // Split on actual newlines in the data
   const parts = text.split('\\n');
@@ -799,6 +805,23 @@ function write(text, cls) {
     const span = document.createElement('span');
     span.className = 'line ' + cls;
     
+    // Heuristic: Color actual error lines and Python tracebacks red
+    if (cls === 'stderr') {
+      const lowerPart = part.toLowerCase();
+      if (lowerPart.includes('traceback (most recent call last):')) {
+        inTraceback = true;
+      }
+      
+      if (inTraceback || lowerPart.includes('error:') || lowerPart.includes('exception:')) {
+        span.style.color = 'var(--vscode-terminal-ansiRed, #f48771)';
+      }
+      
+      // End of traceback (usually a non-indented line like 'RuntimeError: ...')
+      if (inTraceback && part.match(/^[a-zA-Z]/) && !lowerPart.includes('traceback')) {
+        inTraceback = false;
+      }
+    }
+
     // Parse links (http:// or https://)
     const urlRegex = /(https?:\\/\\/[^\\s<]+)/g;
     let html = ansiToHtml(part);
