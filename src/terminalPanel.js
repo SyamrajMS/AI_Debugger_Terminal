@@ -81,6 +81,10 @@ resolveWebviewView(webviewView) {
         this._killCurrentProcess();
         break;
 
+      case 'openLink':
+        vscode.env.openExternal(vscode.Uri.parse(msg.url));
+        break;
+
       case 'jumpToError':
         this._jumpToFile(msg.filePath, msg.lineNumber);
         break;
@@ -183,6 +187,7 @@ resolveWebviewView(webviewView) {
     const env = Object.assign({}, process.env);
     env.FORCE_COLOR = '1';
     env.PY_COLORS = '1';
+    env.PYTHONUNBUFFERED = '1';
 
     if (this._venvDir) {
         env.VIRTUAL_ENV = this._venvDir;
@@ -826,7 +831,7 @@ function write(text, cls) {
     const urlRegex = /(https?:\\/\\/[^\\s<]+)/g;
     let html = ansiToHtml(part);
     if (urlRegex.test(part)) {
-      html = html.replace(urlRegex, '<a href="$1" style="color:var(--vscode-textLink-foreground,#3794ff);text-decoration:none;">$1</a>');
+      html = html.replace(urlRegex, '<a href="#" style="color:var(--vscode-textLink-foreground,#3794ff);text-decoration:underline;" onclick="vscode.postMessage({type: \\'openLink\\', url: \\'$1\\'}); return false;">$1</a>');
     }
     span.innerHTML = html;
     
