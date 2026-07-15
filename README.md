@@ -14,3 +14,15 @@ A smart, AI-driven terminal replacement that instantly catches errors and transl
 2. Type `settings` to open the configuration menu.
 3. Paste your free Google AI Studio API key.
 4. Run your code!
+
+## Supported Stacks & Languages
+AI Error Checklister hooks natively into your shell and intercepts `stderr`, making it universally compatible with almost any stack that prints errors to the console, including:
+- **Python:** Django, Flask, FastAPI, Pytest, and raw scripts
+- **JavaScript/TypeScript:** Node.js, Express, React, Next.js
+- **Compiled Languages:** C, C++, Java, Go, Rust
+- **Any framework** that outputs tracebacks or stack traces!
+
+## Demo & Walkthrough
+Watch the full tutorial to see how it transforms debugging in VS Code:
+<br>
+[![AI Error Checklister Demo](https://img.youtube.com/vi/y7Qs_uOuGWE/maxresdefault.jpg)](https://youtu.be/y7Qs_uOuGWE?si=I2W1hLTWqNMiNbd-)
