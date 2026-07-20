@@ -1079,6 +1079,11 @@ capture.addEventListener('keydown', e => {
 // ── Handle pasting ────────────────────────────────────────────────────────────
 window.addEventListener('paste', e => {
   if (busy) return;
+  // Let the browser handle paste inside actual input fields (like the settings API key box)
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') && e.target.id !== 'capture') {
+    return;
+  }
+  
   e.preventDefault();
   const text = (e.clipboardData || window.clipboardData).getData('text');
   if (text) {
@@ -1179,6 +1184,12 @@ window.addEventListener('message', e => {
     case 'settingsSaved': {
       const ok = document.getElementById('save-ok');
       if (ok) { ok.style.display = 'inline'; setTimeout(() => ok.style.display = 'none', 2000); }
+      // Auto-close settings and unblock terminal after saving
+      setTimeout(() => {
+        const existing = document.getElementById('settings-block');
+        if (existing) existing.remove();
+        if (busy) setBusy(false);
+      }, 1000);
       break;
     }
 
@@ -1186,6 +1197,12 @@ window.addEventListener('message', e => {
       if (msg.hasKey) {
         const k = document.getElementById('inp-key');
         if (k) k.placeholder = '(key saved — paste to replace)';
+      } else {
+        // Force settings block open on startup if no key
+        if (!document.getElementById('settings-block')) {
+          toggleSettings();
+          setBusy(true); // block the terminal until key is saved
+        }
       }
       break;
     }
