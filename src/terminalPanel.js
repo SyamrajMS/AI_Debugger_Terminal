@@ -1,74 +1,74 @@
 const vscode = require('vscode');
-const { spawn }  = require('child_process');
-const path       = require('path');
+const { spawn } = require('child_process');
+const path = require('path');
 const { callAI } = require('./aiClient');
 
 class TerminalPanelProvider {
 
-constructor(context) {
-  this._context = context;
-  this._view    = null;
-  this._child   = null;
-  this._cwd = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath || require('os').homedir();
-  this._venvDir = null;
-  this._venvScripts = null;
+  constructor(context) {
+    this._context = context;
+    this._view = null;
+    this._child = null;
+    this._cwd = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath || require('os').homedir();
+    this._venvDir = null;
+    this._venvScripts = null;
 
-  // Auto-detect Python virtual environments in workspace root
-  try {
-    const fs = require('fs');
-    if (this._cwd) {
-      const venvPaths = ['.venv', 'venv', 'env'];
-      for (const v of venvPaths) {
-        const p = path.join(this._cwd, v);
-        if (fs.existsSync(p) && fs.statSync(p).isDirectory()) {
-          const isWin = require('os').platform() === 'win32';
-          const scriptsDir = path.join(p, isWin ? 'Scripts' : 'bin');
-          if (fs.existsSync(scriptsDir)) {
-            this._venvDir = p;
-            this._venvScripts = scriptsDir;
-            break;
+    // Auto-detect Python virtual environments in workspace root
+    try {
+      const fs = require('fs');
+      if (this._cwd) {
+        const venvPaths = ['.venv', 'venv', 'env'];
+        for (const v of venvPaths) {
+          const p = path.join(this._cwd, v);
+          if (fs.existsSync(p) && fs.statSync(p).isDirectory()) {
+            const isWin = require('os').platform() === 'win32';
+            const scriptsDir = path.join(p, isWin ? 'Scripts' : 'bin');
+            if (fs.existsSync(scriptsDir)) {
+              this._venvDir = p;
+              this._venvScripts = scriptsDir;
+              break;
+            }
           }
         }
       }
-    }
-  } catch (e) {}
-  this._promptInfo = this._buildPromptInfo();
-}
-
-_buildPromptInfo() {
-  const os   = require('os');
-  const path = require('path');
-  const isWin = os.platform() === 'win32';
-
-  // Windows: "(venv) PS C:\Project> ", Mac/Linux: "(venv) ~/Project $ "
-  let promptStr = '';
-  let venvPrefix = this._venvDir ? `(${path.basename(this._venvDir)}) ` : '';
-
-  if (isWin) {
-    promptStr = `${venvPrefix}PS ${this._cwd}> `;
-  } else {
-    const wsFolder = this._context ? vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath : null;
-    const shortPath = wsFolder ? '~/' + path.basename(wsFolder) : '~';
-    promptStr = `${venvPrefix}${shortPath} $ `;
+    } catch (e) { }
+    this._promptInfo = this._buildPromptInfo();
   }
 
-  const pathStr = promptStr.substring(venvPrefix.length);
-  return { promptStr, venvPrefix, pathStr };
-}
+  _buildPromptInfo() {
+    const os = require('os');
+    const path = require('path');
+    const isWin = os.platform() === 'win32';
 
-resolveWebviewView(webviewView) {
-  this._view = webviewView;
-  webviewView.webview.options = {
-    enableScripts: true,
-    localResourceRoots: [
-      vscode.Uri.joinPath(this._context.extensionUri, 'media')
-    ]
-  };
-  webviewView.webview.html = this._buildHtml(webviewView.webview);
+    // Windows: "(venv) PS C:\Project> ", Mac/Linux: "(venv) ~/Project $ "
+    let promptStr = '';
+    let venvPrefix = this._venvDir ? `(${path.basename(this._venvDir)}) ` : '';
 
-  // Single message handler — first one registered handles all messages
-  webviewView.webview.onDidReceiveMessage(msg => this._handleMessage(msg));
-}
+    if (isWin) {
+      promptStr = `${venvPrefix}PS ${this._cwd}> `;
+    } else {
+      const wsFolder = this._context ? vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath : null;
+      const shortPath = wsFolder ? '~/' + path.basename(wsFolder) : '~';
+      promptStr = `${venvPrefix}${shortPath} $ `;
+    }
+
+    const pathStr = promptStr.substring(venvPrefix.length);
+    return { promptStr, venvPrefix, pathStr };
+  }
+
+  resolveWebviewView(webviewView) {
+    this._view = webviewView;
+    webviewView.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [
+        vscode.Uri.joinPath(this._context.extensionUri, 'media')
+      ]
+    };
+    webviewView.webview.html = this._buildHtml(webviewView.webview);
+
+    // Single message handler — first one registered handles all messages
+    webviewView.webview.onDidReceiveMessage(msg => this._handleMessage(msg));
+  }
 
   // ─── Message handler ───────────────────────────────────────────────────────
   _handleMessage(msg) {
@@ -113,13 +113,13 @@ resolveWebviewView(webviewView) {
     this._killCurrentProcess();
 
     let stderrBuffer = '';
-    let stdoutTail   = '';
+    let stdoutTail = '';
 
     const os = require('os');
     const isWin = os.platform() === 'win32';
 
     this._post({
-      type:      'commandStart',
+      type: 'commandStart',
       command,
       promptStr: this._promptInfo.promptStr
     });
@@ -145,7 +145,7 @@ resolveWebviewView(webviewView) {
       } catch (err) {
         this._post({ type: 'stderr', text: `cd: ${target}: No such file or directory\n` });
       }
-      
+
       this._post({ type: 'commandEnd', exitCode: null });
       return;
     }
@@ -153,7 +153,7 @@ resolveWebviewView(webviewView) {
     // Handle venv activation natively
     const parts = command.trim().split(/\s+/);
     let maybeActivate = (parts[0] === 'source' || parts[0] === '.') ? parts[1] : parts[0];
-    
+
     if (maybeActivate) {
       if (maybeActivate.toLowerCase() === 'deactivate') {
         this._venvDir = null;
@@ -163,7 +163,7 @@ resolveWebviewView(webviewView) {
         this._post({ type: 'commandEnd', exitCode: null });
         return;
       }
-      
+
       if (maybeActivate.toLowerCase().includes('activate')) {
         const fs = require('fs');
         let resolved = path.resolve(this._cwd, maybeActivate);
@@ -173,13 +173,13 @@ resolveWebviewView(webviewView) {
             const venvDir = path.dirname(scriptsDir);
             this._venvDir = venvDir;
             this._venvScripts = scriptsDir;
-            
+
             this._promptInfo = this._buildPromptInfo();
             this._post({ type: 'setPrompt', ...this._promptInfo });
             this._post({ type: 'commandEnd', exitCode: null });
             return;
           }
-        } catch(e) {}
+        } catch (e) { }
       }
     }
 
@@ -190,10 +190,10 @@ resolveWebviewView(webviewView) {
     env.PYTHONUNBUFFERED = '1';
 
     if (this._venvDir) {
-        env.VIRTUAL_ENV = this._venvDir;
-        // Find existing Path/PATH key (Windows is case-insensitive but process.env preserves case)
-        const pathKey = Object.keys(env).find(k => k.toLowerCase() === 'path') || 'PATH';
-        env[pathKey] = `${this._venvScripts}${path.delimiter}${env[pathKey] || ''}`;
+      env.VIRTUAL_ENV = this._venvDir;
+      // Find existing Path/PATH key (Windows is case-insensitive but process.env preserves case)
+      const pathKey = Object.keys(env).find(k => k.toLowerCase() === 'path') || 'PATH';
+      env[pathKey] = `${this._venvScripts}${path.delimiter}${env[pathKey] || ''}`;
     }
 
     this._child = spawn(command, [], {
@@ -222,7 +222,11 @@ resolveWebviewView(webviewView) {
         const lines = stderrBuffer.split('\n').filter(l => l.trim().length > 0);
         if (lines.length > 0) {
           const lowerBuf = stderrBuffer.toLowerCase();
-          const isError = lowerBuf.includes('traceback') || lowerBuf.includes('error:') || lowerBuf.includes('exception:');
+          const isError = lowerBuf.includes('traceback') ||
+            lowerBuf.includes('error:') ||
+            lowerBuf.includes('exception:') ||
+            lowerBuf.includes('command not found') ||
+            lowerBuf.includes('no such file');
           if (isError) {
             this._analyzeErrors(command, stdoutTail, stderrBuffer);
             stderrBuffer = ''; // Clear to prevent double triggering on same error block
@@ -240,7 +244,12 @@ resolveWebviewView(webviewView) {
 
       if (stderrBuffer.trim().length > 0) {
         const lowerBuf = stderrBuffer.toLowerCase();
-        const isError = lowerBuf.includes('traceback') || lowerBuf.includes('error:') || lowerBuf.includes('exception:');
+        const isError = (exitCode !== 0 && exitCode !== null) ||
+          lowerBuf.includes('traceback') ||
+          lowerBuf.includes('error:') ||
+          lowerBuf.includes('exception:') ||
+          lowerBuf.includes('command not found') ||
+          lowerBuf.includes('no such file');
         if (isError) {
           this._analyzeErrors(command, stdoutTail, stderrBuffer);
         }
@@ -254,7 +263,7 @@ resolveWebviewView(webviewView) {
       this._post({ type: 'stderr', text });
       this._post({ type: 'commandEnd', exitCode: -1 });
       this._child = null;
-      
+
       if (this._stderrTimeout) clearTimeout(this._stderrTimeout);
 
       const lines = stderrBuffer.split('\n').filter(l => l.trim().length > 0);
@@ -276,7 +285,7 @@ resolveWebviewView(webviewView) {
         } else {
           this._child.kill('SIGKILL');
         }
-      } catch (e) {}
+      } catch (e) { }
 
       this._child = null;
       this._post({ type: 'stderr', text: '\n[Process killed]\n' });
@@ -287,7 +296,7 @@ resolveWebviewView(webviewView) {
   // ─── Handle Tab Completion ─────────────────────────────────────────────────
   async _handleCompletion(inputStr, cursor) {
     const fs = require('fs');
-    
+
     let start = cursor;
     while (start > 0 && inputStr[start - 1] !== ' ') {
       start--;
@@ -314,15 +323,15 @@ resolveWebviewView(webviewView) {
     try {
       const files = await fs.promises.readdir(dirToSearch);
       const matches = files.filter(f => f.toLowerCase().startsWith(filePrefix.toLowerCase()));
-      
+
       if (matches.length === 1) {
         let match = matches[0];
         let isDir = false;
         try {
           isDir = fs.statSync(path.join(dirToSearch, match)).isDirectory();
           if (isDir) match += path.sep;
-        } catch (e) {}
-        
+        } catch (e) { }
+
         let completion = match.substring(filePrefix.length);
         if (!isDir && hasQuote) completion += hasQuote;
         if (!isDir) completion += ' ';
@@ -376,7 +385,7 @@ resolveWebviewView(webviewView) {
         stdoutContext,
         stderrContent,
         apiKey: settings.apiKey,
-        model:  'gemini-2.5-flash-lite'
+        model: 'gemini-2.5-flash-lite'
       });
 
       this._post({ type: 'showErrors', errors });
@@ -443,8 +452,8 @@ resolveWebviewView(webviewView) {
   _sendSettingsToWebview() {
     const s = this._loadSettings();
     this._post({
-      type:    'loadSettings',
-      hasKey:  !!s.apiKey
+      type: 'loadSettings',
+      hasKey: !!s.apiKey
     });
   }
 
@@ -455,7 +464,7 @@ resolveWebviewView(webviewView) {
 
   // ─── Build the full Webview HTML ───────────────────────────────────────────
   _buildHtml(webview) {
-  return `<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
