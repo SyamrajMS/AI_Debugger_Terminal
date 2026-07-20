@@ -846,6 +846,13 @@ function write(text, cls) {
     
     output.insertBefore(span, promptLine);
   });
+  
+  // Keep terminal buffer from growing infinitely and slowing down VS Code
+  while (output.childNodes.length > 1000) {
+    if (output.firstChild === promptLine) break;
+    output.removeChild(output.firstChild);
+  }
+  
   scrollToBottom();
 }
 

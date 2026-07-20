@@ -2,7 +2,7 @@
   "name": "ai-error-checklist",
   "displayName": "AI Error Checklist",
   "description": "Intercepts terminal errors and displays them as a clean, clickable AI-summarized checklist.",
-  "version": "0.1.0",
+  "version": "0.0.9",
   "publisher": "SyamrajMS",
   "repository": {
     "type": "git",
