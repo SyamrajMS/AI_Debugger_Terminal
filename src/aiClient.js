@@ -2,8 +2,8 @@
  * aiClient.js
  *
  * Calls the Google Gemini API directly.
- * Default: gemini-2.0-flash (free, 1M tokens/min, 1500 req/day)
- * Fallback: gemini-1.5-flash (same limits, slightly older)
+ * Default: gemini-3.1-flash-lite (fastest, free, 1M tokens/min, 1500 req/day)
+ * Fallback: gemini-2.5-flash (same limits, slightly older)
  *
  * The user gets their free key from: https://aistudio.google.com/apikey
  * No credit card. No billing. Just sign in with Google and copy the key.
@@ -14,7 +14,7 @@
  */
 
 const https = require('https');
-const url   = require('url');
+const url = require('url');
 
 /**
  * callAI()
@@ -35,7 +35,7 @@ async function callAI({ command, previousCommand, stdoutContext, stderrContent, 
   }
 
   // Clean the model name — strip "models/" prefix if the user pasted it
-    const cleanModel = (model || 'gemini-2.5-flash-lite')
+  const cleanModel = (model || 'gemini-3.1-flash-lite')
     .replace(/^models\//, '')
     .trim();
 
@@ -54,7 +54,7 @@ async function callAI({ command, previousCommand, stdoutContext, stderrContent, 
       }
     ],
     generationConfig: {
-      temperature:     0,      // deterministic — we want consistent JSON
+      temperature: 0,      // deterministic — we want consistent JSON
       maxOutputTokens: 800,    // error summaries are short
       responseMimeType: 'application/json'
       // ↑ This is Gemini's killer feature for our use case:
@@ -118,7 +118,7 @@ async function callAI({ command, previousCommand, stdoutContext, stderrContent, 
       .map(e => ({
         shortSummary: String(e.shortSummary || 'Unknown error'),
         fullFilePath: String(e.fullFilePath || '').trim(),
-        lineNumber:   Math.max(0, parseInt(e.lineNumber) || 0)
+        lineNumber: Math.max(0, parseInt(e.lineNumber) || 0)
       }));
 
   } catch {
@@ -168,11 +168,11 @@ function httpPost(endpoint, body) {
 
     const options = {
       hostname: parsed.hostname,
-      port:     443,
-      path:     parsed.pathname + parsed.search,
-      method:   'POST',
+      port: 443,
+      path: parsed.pathname + parsed.search,
+      method: 'POST',
       headers: {
-        'Content-Type':   'application/json',
+        'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(body)
       }
     };

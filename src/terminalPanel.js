@@ -385,7 +385,7 @@ class TerminalPanelProvider {
         stdoutContext,
         stderrContent,
         apiKey: settings.apiKey,
-        model: 'gemini-2.5-flash-lite'
+        model: settings.model || 'gemini-3.1-flash-lite'
       });
 
       this._post({ type: 'showErrors', errors });
@@ -438,14 +438,16 @@ class TerminalPanelProvider {
   }
 
   // ─── Settings helpers ──────────────────────────────────────────────────────
-  _saveSettings(apiKey) {
+  _saveSettings(apiKey, model) {
     this._context.globalState.update('aiec.apiKey', apiKey);
+    this._context.globalState.update('aiec.model', model);
     this._post({ type: 'settingsSaved' });
   }
 
   _loadSettings() {
     return {
-      apiKey: this._context.globalState.get('aiec.apiKey', '')
+      apiKey: this._context.globalState.get('aiec.apiKey', ''),
+      model: this._context.globalState.get('aiec.model', 'gemini-3.1-flash-lite')
     };
   }
 
@@ -453,7 +455,8 @@ class TerminalPanelProvider {
     const s = this._loadSettings();
     this._post({
       type: 'loadSettings',
-      hasKey: !!s.apiKey
+      hasKey: !!s.apiKey,
+      model: s.model
     });
   }
 
@@ -886,6 +889,15 @@ function toggleSettings() {
       <label class="settings-label">Google AI Studio API key  <a href="https://aistudio.google.com/apikey" style="color:var(--vscode-terminal-ansiCyan,#4ec9b0);font-size:0.85em">↗ get free key</a></label>
       <input class="settings-input" id="inp-key" type="password" placeholder="AIza..." />
     </div>
+    <div class="settings-row">
+      <label class="settings-label">AI Model</label>
+      <select class="settings-input" id="inp-model" style="padding: 2px;">
+        <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (Fastest)</option>
+        <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+        <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+        <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+      </select>
+    </div>
     <button class="save-btn" id="save-btn">save</button>
     <span class="save-ok" id="save-ok">✓ saved</span>
     <div style="color:var(--vscode-terminal-ansiBrightBlack,#666);font-size:0.82em;margin-top:6px">
@@ -899,7 +911,8 @@ function toggleSettings() {
   document.getElementById('save-btn').addEventListener('click', () => {
     vscode.postMessage({
       type:   'saveSettings',
-      apiKey: document.getElementById('inp-key').value.trim()
+      apiKey: document.getElementById('inp-key').value.trim(),
+      model:  document.getElementById('inp-model').value
     });
   });
 
@@ -1219,6 +1232,10 @@ window.addEventListener('message', e => {
           toggleSettings();
           setBusy(true); // block the terminal until key is saved
         }
+      }
+      if (msg.model) {
+        const m = document.getElementById('inp-model');
+        if (m) m.value = msg.model;
       }
       break;
     }
